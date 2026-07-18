@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
+<title>The Boom-and-Bust Meter — Texas History Unit 6</title>
+<meta name="description" content="Drag the year slider from 1866 to 2005 and watch a needle gauge swing between BUST and BOOM as Texas's cattle, cotton, and oil industries rise and fall. Tap any marked swing for its story." />
+<style>
+  :root{
+    --ink:#3a2a1c;
+    --ink-soft:#5c4630;
+    --parchment-1:#f4e9d6;
+    --parchment-2:#ecdcb9;
+    --paper-edge:#c9a876;
+    --accent:#8a5a2b;
+    --focus:#1a6fb0;
+
+    --cattle:#b5732f;
+    --cotton:#2a78d6;
+    --oil:#4a3aa7;
+
+    --bust:#a13c1c;
+    --steady:#c08a2e;
+    --boom:#3f7d3f;
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    font-family:"Segoe UI", Verdana, Tahoma, sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(ellipse at top left, #fbf3e2 0%, transparent 55%),
+      radial-gradient(ellipse at bottom right, #f0e0bd 0%, transparent 55%),
+      linear-gradient(160deg, var(--parchment-1), var(--parchment-2));
+    min-height:100vh;
+    line-height:1.5;
+    font-size:16px;
+  }
+
+  .visually-hidden{
+    position:absolute !important;
+    width:1px; height:1px;
+    padding:0; margin:-1px;
+    overflow:hidden;
+    clip:rect(0,0,0,0);
+    white-space:nowrap;
+    border:0;
+  }
+
+  .app-shell{
+    max-width:1040px;
+    margin:0 auto;
+    padding:14px 14px 40px;
+  }
+
+  header.app-header{ text-align:center; margin-bottom:8px; }
+  header.app-header h1{
+    font-family:Georgia, "Palatino Linotype", "Iowan Old Style", serif;
+    font-size:clamp(21px, 4vw, 30px);
+    margin:0 0 2px;
+    letter-spacing:.4px;
+  }
+  header.app-header p.lede{
+    margin:0 auto;
+    max-width:640px;
+    color:var(--ink-soft);
+    font-size:15px;
+  }
+
+  /* ---------- gauge ---------- */
+  .gauge-panel{
+    display:flex; flex-direction:column; align-items:center;
+    margin:14px auto 6px; max-width:420px;
+  }
+  svg#gauge{ width:min(100%, 320px); height:auto; display:block; }
+  .gauge-bandlabel{ font-family:Georgia, serif; font-size:13px; font-weight:bold; fill:var(--ink-soft); }
+  .mood-readout{
+    display:flex; align-items:center; gap:8px; justify-content:center;
+    margin-top:-14px;
+  }
+  .mood-readout .word{
+    font-family:Georgia, "Palatino Linotype", serif; font-weight:bold;
+    font-size:clamp(22px,5vw,30px); letter-spacing:1px;
+  }
+  .mood-readout .icon{ font-size:24px; }
+  .mood-cap{ text-align:center; font-size:13px; color:var(--ink-soft); margin-top:2px; max-width:340px; }
+
+  /* ---------- legend ---------- */
+  .legend{
+    display:flex; flex-wrap:wrap; gap:10px; justify-content:center;
+    margin:14px 0 4px;
+  }
+  .legend-chip{
+    display:inline-flex; align-items:center; gap:7px;
+    border:1.5px solid var(--paper-edge); background:#fdf6e7;
+    border-radius:12px; padding:7px 12px; font-size:14px; font-weight:600;
+    min-height:38px;
+  }
+  .legend-chip .swatch{
+    width:14px; height:14px; border-radius:50%; flex:0 0 auto;
+    border:2px solid #fff; box-shadow:0 0 0 1.5px rgba(0,0,0,.35);
+  }
+  .legend-chip .icon{ font-size:16px; }
+  .legend-chip .state-dot{
+    width:9px; height:9px; border-radius:50%; margin-left:2px;
+    border:1.5px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.3);
+  }
+
+  /* ---------- chart ---------- */
+  .chart-wrap{ position:relative; display:flex; justify-content:center; margin-top:6px; }
+  svg#chart{
+    width:100%; max-width:920px; height:auto;
+    aspect-ratio:900/400;
+    display:block;
+    border-radius:10px;
+    box-shadow:0 3px 14px rgba(58,42,28,.28);
+    background:#fdf6e7;
+  }
+  .axis-label{ font-family:Georgia, serif; font-size:12px; fill:var(--ink-soft); }
+  .axis-endlabel{ font-family:Georgia, serif; font-size:12.5px; font-weight:bold; fill:var(--ink-soft); letter-spacing:1px; }
+  .gridline{ stroke:var(--paper-edge); stroke-width:1; opacity:.4; }
+  .baseline{ stroke:var(--paper-edge); stroke-width:1.5; stroke-dasharray:3 4; opacity:.7; }
+
+  .series-line{ fill:none; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+  .series-ghost{ fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; opacity:.16; }
+
+  g.marker{ cursor:pointer; }
+  g.marker circle.badge{
+    stroke:#fff; stroke-width:2;
+    filter:drop-shadow(0 1px 2px rgba(58,42,28,.4));
+  }
+  g.marker:hover circle.badge, g.marker:focus-visible circle.badge{ r:11; }
+  g.marker circle.hit{ fill:transparent; }
+  g.marker text.mglyph{ font-size:12px; pointer-events:none; }
+  g.marker:focus-visible{ outline:3px solid var(--focus); outline-offset:2px; }
+
+  .card:focus-visible, .card-close:focus-visible, .yearchip:focus-visible,
+  input[type=range]:focus-visible{ outline:3px solid var(--focus); outline-offset:2px; }
+
+  /* ---------- controls ---------- */
+  .controls{
+    margin-top:12px;
+    background:#fdf6e7;
+    border:1.5px solid var(--paper-edge);
+    border-radius:12px;
+    padding:12px 14px 12px;
+  }
+  .slider-row{ display:flex; align-items:center; gap:12px; }
+  .slider-stack{ position:relative; flex:1 1 auto; padding-top:10px; }
+  .ticks{ position:absolute; left:0; right:0; top:0; height:10px; pointer-events:none; }
+  .ticks span{
+    position:absolute; top:2px; width:7px; height:7px; margin-left:-3.5px;
+    border-radius:50%; opacity:.75; border:1.5px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.3);
+  }
+  input[type=range]{
+    -webkit-appearance:none; appearance:none;
+    width:100%; height:34px; background:transparent; margin:0; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track{
+    height:10px; border-radius:6px;
+    background:linear-gradient(90deg, #d9bf8d, #c9a876);
+    border:1px solid #b08c55;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:28px; height:28px; margin-top:-10px;
+    border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, #b5732f, var(--accent));
+    border:3px solid #fdf6e7; box-shadow:0 1px 4px rgba(58,42,28,.5);
+  }
+  input[type=range]::-moz-range-track{
+    height:10px; border-radius:6px;
+    background:linear-gradient(90deg, #d9bf8d, #c9a876);
+    border:1px solid #b08c55;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:24px; height:24px; border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, #b5732f, var(--accent));
+    border:3px solid #fdf6e7; box-shadow:0 1px 4px rgba(58,42,28,.5);
+  }
+  input[type=range]:focus-visible{ outline:3px solid var(--focus); outline-offset:3px; border-radius:8px; }
+
+  .year-box{ flex:0 0 auto; text-align:center; min-width:100px; }
+  .year-box .yr{
+    font-family:Georgia, serif; font-size:28px; font-weight:bold;
+    font-variant-numeric:tabular-nums; line-height:1.05;
+  }
+  .year-box .cap{ font-size:12px; color:var(--ink-soft); line-height:1.25; max-width:140px; }
+
+  .chips{
+    display:flex; gap:6px; margin-top:10px; overflow-x:auto; padding-bottom:4px;
+    scrollbar-width:thin; flex-wrap:wrap; justify-content:center;
+  }
+  .chip{
+    flex:0 0 auto; border:1.5px solid var(--paper-edge); background:#fff9ec;
+    border-radius:999px; padding:6px 12px; font-size:13px; cursor:pointer;
+    color:var(--ink); min-height:40px; white-space:nowrap;
+    display:inline-flex; align-items:center; gap:5px;
+  }
+  .chip .yr{ font-weight:700; }
+  .chip.on{ font-weight:600; border-color:var(--accent); background:#fff3de; }
+
+  /* ---------- story card ---------- */
+  .card{
+    position:fixed; left:50%; bottom:18px; transform:translateX(-50%);
+    width:min(560px, calc(100vw - 24px));
+    background:#fdf6e7; border:2px solid var(--paper-edge); border-radius:14px;
+    box-shadow:0 10px 30px rgba(40,28,15,.45);
+    padding:0 0 14px; z-index:40; overflow:hidden;
+    max-height:calc(100vh - 36px); overflow-y:auto;
+  }
+  .card[hidden]{ display:none; }
+  .card .head{
+    display:flex; align-items:center; gap:12px;
+    padding:14px 16px 0;
+  }
+  .card .avatar{
+    width:56px; height:56px; border-radius:50%; flex:0 0 auto;
+    background:var(--parchment-2); border:2px solid var(--paper-edge);
+    display:flex; align-items:center; justify-content:center; font-size:26px; overflow:hidden;
+  }
+  .card .avatar img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .card .avatar img[hidden]{ display:none; }
+  .card .body{ padding:10px 16px 0; }
+  .card .meta{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px; }
+  .card .tagchip{
+    font-size:11.5px; font-weight:700; letter-spacing:.5px;
+    color:#fff; border-radius:5px; padding:2px 8px;
+  }
+  .card .yearchip{
+    font-family:Georgia, serif; font-weight:bold; font-size:14px;
+    background:#efe0bd; border-radius:5px; padding:2px 8px; color:var(--ink);
+  }
+  .card h3{ margin:2px 0 6px; font-family:Georgia, "Palatino Linotype", serif; font-size:19px; line-height:1.25; }
+  .card p{ margin:0 0 8px; font-size:15.5px; }
+  .card p.refrain{ font-style:italic; color:var(--ink-soft); border-top:1px dashed var(--paper-edge); padding-top:8px; }
+  .card-close{
+    position:absolute; top:8px; right:8px; width:38px; height:38px;
+    border-radius:50%; border:none; background:rgba(30,20,10,.55);
+    color:#fff; font-size:17px; cursor:pointer; z-index:2;
+  }
+
+  /* ---------- intro card ---------- */
+  .intro{
+    position:fixed; inset:0; background:rgba(30,20,10,.55);
+    display:flex; align-items:center; justify-content:center;
+    z-index:60; padding:16px;
+  }
+  .intro[hidden]{ display:none; }
+  .intro .box{
+    background:#fdf6e7; border:2px solid var(--paper-edge); border-radius:16px;
+    max-width:560px; width:100%; padding:0 0 18px;
+    box-shadow:0 14px 40px rgba(20,12,4,.55);
+    max-height:calc(100vh - 32px); overflow-y:auto;
+  }
+  .intro .herowrap{ aspect-ratio:16/9; background:#e5d3ab; }
+  .intro .herowrap img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .intro .herowrap[hidden]{ display:none; }
+  .intro .inner{ padding:20px 22px 0; }
+  .intro h2{ font-family:Georgia, serif; font-size:23px; margin:0 0 8px; }
+  .intro p{ font-size:15.5px; margin:0 0 10px; }
+  .intro .honesty{
+    background:#f3e2c1; border-left:4px solid var(--accent);
+    padding:9px 12px; border-radius:6px; font-size:14.5px; margin:12px 0 14px;
+  }
+  .intro button.start{
+    display:block; width:calc(100% - 44px); margin:0 22px; background:var(--accent); color:#fff; border:none;
+    border-radius:10px; padding:12px; font-size:16px; font-weight:700; cursor:pointer; min-height:48px;
+  }
+  .intro button.start:focus-visible{ outline:3px solid var(--focus); outline-offset:2px; }
+
+  .aboutbtn{
+    display:block; margin:6px auto 0; background:none; border:1.5px solid var(--paper-edge);
+    border-radius:999px; padding:6px 14px; font-size:13px; color:var(--ink-soft);
+    cursor:pointer; min-height:36px;
+  }
+
+  footer.app-footer{ text-align:center; margin-top:16px; font-size:13px; color:var(--ink-soft); }
+
+  @media (max-width:640px){
+    .app-shell{ padding:10px 8px 30px; }
+    .slider-row{ flex-wrap:wrap; }
+    .year-box{ order:-1; width:100%; display:flex; align-items:baseline; justify-content:center; gap:10px; }
+    .card{ bottom:0; width:100vw; border-radius:14px 14px 0 0; max-height:76vh; }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .card, .intro, input[type=range]::-webkit-slider-thumb{ transition:none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="app-header">
+    <h1>The Boom-and-Bust Meter</h1>
+    <p class="lede">Drag the year slider. Watch the needle swing between BUST and BOOM. Tap any marked point on a line for its story.</p>
+  </header>
+
+  <div class="gauge-panel">
+    <svg id="gauge" viewBox="0 0 300 172" role="img" aria-label="A needle gauge showing Texas's economic mood, from BUST on the left to BOOM on the right.">
+      <path class="band" d="M32.07,145.88 A118,118 0 0,1 87.47,49.94" fill="none" stroke="var(--bust)" stroke-width="22" stroke-linecap="round"/>
+      <path class="band" d="M94.6,45.8 A118,118 0 0,1 205.4,45.8" fill="none" stroke="var(--steady)" stroke-width="22" stroke-linecap="round"/>
+      <path class="band" d="M212.53,49.94 A118,118 0 0,1 267.93,145.88" fill="none" stroke="var(--boom)" stroke-width="22" stroke-linecap="round"/>
+      <text class="gauge-bandlabel" x="18" y="168" text-anchor="start">BUST</text>
+      <text class="gauge-bandlabel" x="282" y="168" text-anchor="end">BOOM</text>
+      <g id="needleGroup">
+        <line id="needle" x1="150" y1="150" x2="150" y2="55" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="150" cy="150" r="10" fill="var(--ink)" stroke="#fdf6e7" stroke-width="2"/>
+      </g>
+    </svg>
+    <div class="mood-readout">
+      <span class="icon" id="moodIcon" aria-hidden="true">➖</span>
+      <span class="word" id="moodWord" style="color:var(--steady)">STEADY</span>
+    </div>
+    <p class="mood-cap" id="moodCap">The needle averages Cattle, Cotton, and Oil together &mdash; the whole state's mood in one number.</p>
+  </div>
+
+  <div class="legend" id="legend" role="group" aria-label="Industries"></div>
+
+  <div class="chart-wrap">
+    <svg id="chart" viewBox="0 0 900 400" role="img" aria-label="A line chart of Cattle, Cotton, and Oil from 1866 to 2005. Use the year slider and the swing buttons below to explore it.">
+      <defs>
+        <clipPath id="revealClip"><rect id="revealRect" x="60" y="0" width="0" height="400"/></clipPath>
+      </defs>
+      <g id="gridlines"></g>
+      <line class="baseline" x1="60" y1="172" x2="870" y2="172"/>
+      <text class="axis-label" x="64" y="176" font-style="italic">steady</text>
+      <text class="axis-endlabel" x="20" y="30" transform="rotate(-90 20 30)" text-anchor="middle">BOOM</text>
+      <text class="axis-endlabel" x="20" y="320" transform="rotate(-90 20 320)" text-anchor="middle">BUST</text>
+      <g id="ghostLines"></g>
+      <g id="revealed" clip-path="url(#revealClip)">
+        <g id="solidLines"></g>
+      </g>
+      <g id="markers"></g>
+      <g id="axisLabels"></g>
+    </svg>
+  </div>
+
+  <div class="controls">
+    <div class="slider-row">
+      <div class="slider-stack">
+        <div class="ticks" id="ticks" aria-hidden="true"></div>
+        <input type="range" id="year" min="1866" max="2005" step="1" value="1866"
+          aria-label="Year, 1866 to 2005" />
+      </div>
+      <div class="year-box">
+        <div class="yr" id="yearNum">1866</div>
+        <div class="cap" id="yearCap">Texas is rebuilding after the Civil War</div>
+      </div>
+    </div>
+    <div class="chips" id="chips" role="group" aria-label="Jump to a marked swing"></div>
+  </div>
+
+  <div class="card" id="card" role="dialog" aria-modal="false" aria-labelledby="cardTitle" hidden>
+    <button class="card-close" id="cardClose" aria-label="Close story card">&#10005;</button>
+    <div class="head">
+      <div class="avatar" id="cardAvatar"><img id="cardAvatarImg" src="" alt="" hidden/><span id="cardAvatarGlyph"></span></div>
+      <div class="meta" id="cardMeta" style="margin:0;">
+        <span class="yearchip" id="cardYear"></span>
+        <span class="tagchip" id="cardTag"></span>
+      </div>
+    </div>
+    <div class="body">
+      <h3 id="cardTitle" tabindex="-1"></h3>
+      <div id="cardText"></div>
+    </div>
+  </div>
+
+  <div class="intro" id="intro">
+    <div class="box">
+      <div class="herowrap" id="introHeroWrap" hidden><img id="introHero" src="assets/hero.jpg" alt="A Texas landscape blending a cattle trail, a cotton field, and an oil derrick under a big sky, painted in warm evening light."/></div>
+      <div class="inner">
+      <h2>Welcome to the Boom-and-Bust Meter</h2>
+      <p>Every economy has moods. A <strong>boom</strong> is when an industry grows fast &mdash; money pours in, everybody&rsquo;s hiring, towns spring up overnight. A <strong>bust</strong> is when it crashes &mdash; prices fall, jobs vanish, and the money dries up. Texas has felt both, over and over.</p>
+      <p>In this app, you&rsquo;ll meet the three industries that drove Texas for nearly 140 years: Cattle, Cotton, and Oil. Drag the timeline from 1866 to 2005 and watch the needle swing. Tap the marked points to open the story behind each big swing.</p>
+      <div class="honesty">One honest note before you start: busts were never just numbers on a gauge. They meant real families losing income, ranches, and farms. But Texans kept adapting &mdash; and that&rsquo;s the real story here. Grab the slider and see for yourself.</div>
+      </div>
+      <button class="start" id="introStart">Start exploring</button>
+    </div>
+  </div>
+
+  <button class="aboutbtn" id="aboutBtn">&#8505; About this app</button>
+
+  <div id="live" class="visually-hidden" aria-live="polite"></div>
+
+  <footer class="app-footer">Made for 7th Grade Texas History &middot; TEKS 7.7B, 7.21A</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var MIN_YEAR = 1866, MAX_YEAR = 2005;
+  var PLOT_X0 = 60, PLOT_X1 = 870, PLOT_Y0 = 24, PLOT_Y1 = 320;
+
+  function X(year){ return PLOT_X0 + (year - MIN_YEAR) / (MAX_YEAR - MIN_YEAR) * (PLOT_X1 - PLOT_X0); }
+  function Y(value){ return PLOT_Y1 - value / 100 * (PLOT_Y1 - PLOT_Y0); }
+
+  var SERIES = {
+    cattle: { name:"Cattle", icon:"🐄", color:"var(--cattle)", points:[
+      [1866,20],[1870,45],[1875,70],[1880,92],[1884,75],[1887,15],[1890,30],[1900,35],[1920,38],[1950,40],[1980,38],[2005,36]
+    ]},
+    cotton: { name:"Cotton", icon:"🌱", color:"var(--cotton)", points:[
+      [1866,30],[1880,50],[1890,58],[1894,22],[1897,32],[1900,70],[1910,65],[1920,58],[1929,52],[1931,18],[1934,20],[1940,34],[1950,44],[1960,40],[1970,37],[1980,35],[2005,28]
+    ]},
+    oil: { name:"Oil", icon:"🛢️", color:"var(--oil)", points:[
+      [1866,3],[1899,4],[1901,93],[1902,12],[1905,22],[1910,28],[1920,44],[1929,38],[1931,88],[1933,28],[1935,55],[1940,58],[1950,62],[1960,57],[1970,54],[1973,66],[1979,92],[1982,78],[1985,22],[1990,34],[2000,40],[2005,42]
+    ]}
+  };
+  var SERIES_ORDER = ["cattle","cotton","oil"];
+
+  var REFRAIN = "<p class=\"refrain\">Boom: everybody’s hiring. Bust: everybody remembers why you save.</p>";
+
+  var CARDS = [
+    { id:"cattleBoom", industry:"cattle", year:1880, title:"Ten Times the Price Up North",
+      html:
+        "<p>After the Civil War, Texas was full of longhorn cattle — and short on money. A steer worth a few dollars here could sell for ten times as much in Kansas. So cowboys drove millions of longhorns north on long trails to <strong>railheads</strong> — towns like Abilene and Dodge City where the railroad tracks ended and cattle could be shipped east.</p>" +
+        "<p>Those cowboys were a real mix of Texans: white, Black, and Tejano and Mexican <strong>vaqueros</strong>, the skilled riders who invented much of the cowboy’s craft. From the late 1860s into the early 1880s, the trails hummed. Boomtowns sprang up. Jobs were everywhere. Some ranchers made quick fortunes.</p>" + REFRAIN },
+    { id:"cattleBust", industry:"cattle", year:1887, title:"The Big Die-Up",
+      html:
+        "<p>The open range didn’t stay open. Barbed wire fences cut it into pieces. Other states drew <strong>quarantine lines</strong> — borders Texas cattle couldn’t cross, because they carried Texas fever, a disease spread by ticks.</p>" +
+        "<p>Then came two brutal winters, 1886 and 1887. Cattle stranded behind fences couldn’t roam to find food or shelter. Huge numbers froze or starved. Texans called it the “Big Die-Up.” Beef prices crashed, and the great trail-drive era was over.</p>" + REFRAIN },
+    { id:"cottonBust1890s", industry:"cotton", year:1894, title:"The Panic Hits the Farm",
+      html:
+        "<p>Texas cotton fields kept growing. But in 1893, the whole country slid into a <strong>panic</strong> — an old word for a national money crash, when banks fail and prices fall. Cotton prices dropped hard in the mid-1890s.</p>" +
+        "<p>That squeezed farmers badly. Many had borrowed money against next year’s crop before it was even planted. When the crop sold for less than they owed, the debt stayed. It was a sharp lesson: a one-crop economy rises and falls with a price the farmer doesn’t control.</p>" + REFRAIN },
+    { id:"cottonKing", industry:"cotton", year:1900, title:"King Crop",
+      html:
+        "<p>By 1900, Texas grew more cotton than any other state in the country. People called it “King Crop” — and the king ruled almost everything.</p>" +
+        "<p>Farm families planted by the cotton calendar. Gins cleaned the fiber. Railroads hauled the bales. Merchants lent money in the spring and got paid back at harvest. For decades, the whole Texas economy leaned on that one plant.</p>" + REFRAIN },
+    { id:"cottonBust1930s", industry:"cotton", year:1931, title:"Two Disasters at Once",
+      html:
+        "<p>Cotton got hit from two sides. First came the <strong>boll weevil</strong>, a small beetle that eats cotton plants. It had been chewing its way across Southern fields for decades. Then came the Great Depression, the giant crash that sank prices across the whole country starting in 1929.</p>" +
+        "<p>Low prices plus ruined crops meant farm families who depended on cotton lost their income fast. These were some of the hardest years Texas farmers ever faced.</p>" + REFRAIN },
+    { id:"spindletopBoomBust", industry:"oil", year:1901, title:"The Gusher — and the Crash",
+      html:
+        "<p>On January 10, 1901, drillers hit something huge at Spindletop Hill, near Beaumont. Oil shot out of the ground in a <strong>gusher</strong> — a well so full of pressure that oil sprays into the sky on its own. This one roared for days before workers could cap it. Nobody in America had ever seen a well that big.</p>" +
+        "<p>Overnight, the Texas oil age began. <strong>Wildcatters</strong> — risk-takers who drill where no oil has been found yet — rushed in. Boomtowns swelled. Fortunes appeared in a single afternoon.</p>" +
+        "<p>But Spindletop’s success became its own problem. Everyone drilled into the same field, as fast as they could. All that oil flooded the market at once — and when there’s way more of something than buyers need, the price falls. Within about a year, Texas oil dropped to as low as 3 cents a barrel. That’s cheaper than water.</p>" +
+        "<p>It was a hard early lesson: too much boom, too fast, can bust just as fast.</p>" + REFRAIN },
+    { id:"eastTexasBoom", industry:"oil", year:1931, title:"Bigger Than Spindletop",
+      html:
+        "<p>In 1930, drillers found an even bigger oil field — this time in East Texas. It set off another wild boom, like Spindletop all over again, but on a larger scale.</p>" +
+        "<p>Derricks crowded the horizon. Boomtowns filled up overnight. Fortunes were made before breakfast. If the story sounds familiar, that’s because it is — and Texans were about to remember how the last one ended.</p>" + REFRAIN },
+    { id:"prorationing", industry:"oil", year:1935, title:"Learning to Tap the Brakes",
+      html:
+        "<p>Texas had seen this movie before. Drill too fast, flood the market, watch the price crash. So this time, state regulators stepped in with <strong>prorationing</strong> — a rule limiting how much oil each well could legally pump, so the supply wouldn’t swamp the market.</p>" +
+        "<p>It was a turning point. Instead of just riding a boom until it crashed, Texas was learning to manage one on purpose. Steady beats wild — at least if you want the money to last.</p>" + REFRAIN },
+    { id:"oilBoom1970s", industry:"oil", year:1979, title:"Black Gold Rush, Round Three",
+      html:
+        "<p>In the 1970s, trouble overseas — shortages and <strong>embargoes</strong>, when countries refuse to sell oil to each other — sent world oil prices soaring. And Texas sat on a lot of oil.</p>" +
+        "<p>The state boomed again. Wages shot up. Boomtowns packed out. Banks lent money freely, and builders built like the good times would never end. Almost everything — real estate, loans, jobs — rode high on oil money.</p>" + REFRAIN },
+    { id:"oilBust1980s", industry:"oil", year:1985, title:"When the Needle Dragged Everything Down",
+      html:
+        "<p>In the 1980s, world oil prices collapsed. If only the oil business had been tied to oil, that would have been bad enough. But by then, so much of Texas was tied to oil money — the banks that lent it, the buildings it paid for, the jobs it created.</p>" +
+        "<p>So the crash took far more than oil rigs down with it. Banks failed. Real estate went cold. Boomtowns emptied out. Texas learned the hard way what happens when one industry carries the whole state.</p>" + REFRAIN },
+    { id:"diversification", industry:null, year:1995, title:"More Than One Engine",
+      html:
+        "<p>Look back across this whole timeline. Cattle boomed and busted. Cotton boomed and busted. Oil did it three times. After the 1980s crash, Texans finally acted on the lesson: never let one industry carry everything.</p>" +
+        "<p>The fix is called <strong>diversification</strong> — building an economy with many different engines instead of one. In the decades that followed, Texas deliberately grew technology, medicine and healthcare, and aerospace. Now, if one needle crashes, the others keep the state running.</p>" +
+        "<p>That story — the new Texas economy — is where we’re headed next.</p>" + REFRAIN }
+  ];
+
+  var MILESTONE_ICON = "🧭";
+
+  var YEAR_CAPTIONS_FALLBACK = "Drag to explore Texas's economy.";
+
+  /* ---- interpolation ---- */
+  function valueAt(seriesKey, year){
+    var pts = SERIES[seriesKey].points;
+    if (year <= pts[0][0]) return pts[0][1];
+    if (year >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+    for (var i = 0; i < pts.length - 1; i++){
+      var a = pts[i], b = pts[i + 1];
+      if (year >= a[0] && year <= b[0]){
+        var t = (year - a[0]) / (b[0] - a[0]);
+        return a[1] + t * (b[1] - a[1]);
+      }
+    }
+    return pts[pts.length - 1][1];
+  }
+  function avgAt(year){
+    var sum = 0;
+    SERIES_ORDER.forEach(function(k){ sum += valueAt(k, year); });
+    return sum / SERIES_ORDER.length;
+  }
+  function moodFor(v){
+    if (v < 33.34) return { word:"BUST", color:"var(--bust)", icon:"⚠️" };
+    if (v < 66.67) return { word:"STEADY", color:"var(--steady)", icon:"➖" };
+    return { word:"BOOM", color:"var(--boom)", icon:"📈" };
+  }
+  function pathD(points){
+    return points.map(function(p, i){
+      return (i === 0 ? "M" : "L") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1);
+    }).join(" ");
+  }
+
+  var svgNS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs){
+    var n = document.createElementNS(svgNS, tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+
+  var slider = document.getElementById("year");
+  var yearNum = document.getElementById("yearNum");
+  var yearCap = document.getElementById("yearCap");
+  var live = document.getElementById("live");
+  var chipsWrap = document.getElementById("chips");
+  var ticksWrap = document.getElementById("ticks");
+  var legendWrap = document.getElementById("legend");
+  var revealRect = document.getElementById("revealRect");
+  var needle = document.getElementById("needle");
+  var moodIcon = document.getElementById("moodIcon");
+  var moodWord = document.getElementById("moodWord");
+
+  var card = document.getElementById("card");
+  var cardAvatar = document.getElementById("cardAvatar");
+  var cardAvatarImg = document.getElementById("cardAvatarImg");
+  var cardAvatarGlyph = document.getElementById("cardAvatarGlyph");
+  cardAvatarImg.addEventListener("error", function(){
+    cardAvatarImg.hidden = true;
+    cardAvatarGlyph.style.display = "";
+  });
+  cardAvatarImg.addEventListener("load", function(){
+    cardAvatarImg.hidden = false;
+    cardAvatarGlyph.style.display = "none";
+  });
+  var cardYear = document.getElementById("cardYear");
+  var cardTag = document.getElementById("cardTag");
+  var cardTitle = document.getElementById("cardTitle");
+  var cardText = document.getElementById("cardText");
+  var cardClose = document.getElementById("cardClose");
+  var lastFocus = null;
+
+  var intro = document.getElementById("intro");
+  var introStart = document.getElementById("introStart");
+  var aboutBtn = document.getElementById("aboutBtn");
+  var introHero = document.getElementById("introHero");
+  var introHeroWrap = document.getElementById("introHeroWrap");
+
+  var ABOUT_HTML = "<p>The gauge shows Texas’s economic mood in any year from 1866 to 2005 — BUST, STEADY, or BOOM — based on how its three big industries (Cattle, Cotton, and Oil) were doing. Drag the year slider to move through time, and tap the marked points on each industry’s line to read the story behind every big swing.</p>";
+  var INTRO_HTML = document.querySelector(".intro .inner").innerHTML;
+
+  introHero.addEventListener("load", function(){ introHeroWrap.hidden = false; });
+  introHero.addEventListener("error", function(){ introHeroWrap.hidden = true; });
+
+  var currentYear = MIN_YEAR;
+
+  /* ---- legend ---- */
+  SERIES_ORDER.forEach(function(key){
+    var s = SERIES[key];
+    var chip = document.createElement("span");
+    chip.className = "legend-chip";
+    chip.innerHTML = '<span class="swatch" style="background:' + s.color + '"></span>' +
+      '<span class="icon" aria-hidden="true">' + s.icon + '</span>' +
+      '<span>' + s.name + '</span>' +
+      '<span class="state-dot" id="legendDot-' + key + '"></span>';
+    legendWrap.appendChild(chip);
+  });
+
+  /* ---- gridlines + axis year labels (every ~20 years) ---- */
+  var gridWrap = document.getElementById("gridlines");
+  var axisLabelWrap = document.getElementById("axisLabels");
+  var GRID_YEARS = [1870, 1890, 1910, 1930, 1950, 1970, 1990];
+  GRID_YEARS.forEach(function(y){
+    var x = X(y);
+    gridWrap.appendChild(el("line", { class:"gridline", x1:x, y1:PLOT_Y0, x2:x, y2:PLOT_Y1 }));
+    var t = el("text", { class:"axis-label", x:x, y:PLOT_Y1 + 20, "text-anchor":"middle" });
+    t.textContent = y;
+    axisLabelWrap.appendChild(t);
+  });
+
+  /* ---- series lines (ghost + solid) ---- */
+  var ghostWrap = document.getElementById("ghostLines");
+  var solidWrap = document.getElementById("solidLines");
+  SERIES_ORDER.forEach(function(key){
+    var s = SERIES[key];
+    var d = pathD(s.points);
+    ghostWrap.appendChild(el("path", { class:"series-ghost", d:d, stroke:s.color }));
+    solidWrap.appendChild(el("path", { class:"series-line", d:d, stroke:s.color }));
+  });
+
+  /* ---- markers ---- */
+  var markerWrap = document.getElementById("markers");
+  var markerEls = {};
+  CARDS.forEach(function(c){
+    var mx, my, color, glyph;
+    if (c.industry){
+      mx = X(c.year); my = Y(valueAt(c.industry, c.year)); color = SERIES[c.industry].color; glyph = SERIES[c.industry].icon;
+    } else {
+      mx = X(c.year); my = PLOT_Y1; color = "var(--ink-soft)"; glyph = MILESTONE_ICON;
+    }
+    var g = el("g", { class:"marker", tabindex:"0", role:"button", "aria-label": c.title + ", " + c.year, "data-card": c.id });
+    g.appendChild(el("circle", { class:"badge", r:8, cx:mx, cy:my, fill:color }));
+    var txt = el("text", { class:"mglyph", x:mx, y:my + 4, "text-anchor":"middle" });
+    txt.textContent = glyph;
+    g.appendChild(txt);
+    g.appendChild(el("circle", { class:"hit", r:20, cx:mx, cy:my }));
+    markerWrap.appendChild(g);
+    markerEls[c.id] = g;
+  });
+  markerWrap.addEventListener("click", function(e){
+    var g = e.target.closest("g.marker");
+    if (!g) return;
+    activateCard(g.dataset.card, g);
+  });
+  markerWrap.addEventListener("keydown", function(e){
+    if (e.key !== "Enter" && e.key !== " ") return;
+    var g = e.target.closest("g.marker");
+    if (!g) return;
+    e.preventDefault();
+    activateCard(g.dataset.card, g);
+  });
+
+  /* ---- slider ticks + chips ---- */
+  CARDS.forEach(function(c){
+    var color = c.industry ? SERIES[c.industry].color : "var(--ink-soft)";
+
+    var tick = document.createElement("span");
+    tick.style.left = (100 * (c.year - MIN_YEAR) / (MAX_YEAR - MIN_YEAR)) + "%";
+    tick.style.background = color;
+    ticksWrap.appendChild(tick);
+
+    var chip = document.createElement("button");
+    chip.className = "chip";
+    chip.dataset.card = c.id;
+    chip.innerHTML = '<span aria-hidden="true">' + (c.industry ? SERIES[c.industry].icon : MILESTONE_ICON) + '</span><span class="yr">' + c.year + '</span>';
+    chip.setAttribute("aria-label", c.year + ". " + c.title);
+    chip.addEventListener("click", function(){ activateCard(c.id, chip); });
+    chipsWrap.appendChild(chip);
+  });
+  var chipEls = Array.prototype.slice.call(chipsWrap.children);
+  var cardsById = {};
+  CARDS.forEach(function(c){ cardsById[c.id] = c; });
+
+  /* ---- render loop ---- */
+  function render(){
+    revealRect.setAttribute("width", Math.max(0, X(currentYear) - PLOT_X0));
+
+    var avg = avgAt(currentYear);
+    var angle = 180 - avg * 1.8;
+    var rad = angle * Math.PI / 180;
+    var tipX = 150 + 95 * Math.cos(rad);
+    var tipY = 150 - 95 * Math.sin(rad);
+    needle.setAttribute("x2", tipX.toFixed(1));
+    needle.setAttribute("y2", tipY.toFixed(1));
+
+    var mood = moodFor(avg);
+    moodWord.textContent = mood.word;
+    moodWord.style.color = mood.color;
+    moodIcon.textContent = mood.icon;
+
+    SERIES_ORDER.forEach(function(key){
+      var v = valueAt(key, currentYear);
+      var m = moodFor(v);
+      var dot = document.getElementById("legendDot-" + key);
+      if (dot) dot.style.background = m.color;
+    });
+
+    yearNum.textContent = currentYear;
+    var atCard = CARDS.filter(function(c){ return c.year === currentYear; })[0];
+    yearCap.textContent = atCard ? atCard.title : YEAR_CAPTIONS_FALLBACK;
+    slider.setAttribute("aria-valuetext", currentYear + (atCard ? " — " + atCard.title : ""));
+    chipEls.forEach(function(elm){ elm.classList.toggle("on", cardsById[elm.dataset.card].year === currentYear); });
+  }
+
+  function setYear(y, announce){
+    y = Math.max(MIN_YEAR, Math.min(MAX_YEAR, Math.round(y)));
+    currentYear = y;
+    slider.value = y;
+    render();
+    if (announce !== false) live.textContent = "Year " + y + ".";
+  }
+  slider.addEventListener("input", function(){ setYear(+slider.value); });
+
+  /* ---- story card ---- */
+  function openCard(id, opener){
+    var c = cardsById[id];
+    if (!c) return;
+    lastFocus = opener || document.activeElement;
+
+    cardYear.textContent = c.year;
+    if (c.industry){
+      cardTag.textContent = SERIES[c.industry].name.toUpperCase();
+      cardTag.style.background = SERIES[c.industry].color;
+      cardAvatarGlyph.textContent = SERIES[c.industry].icon;
+      cardAvatarGlyph.style.display = "";
+      cardAvatarImg.alt = SERIES[c.industry].name + " icon";
+      cardAvatarImg.hidden = true;
+      cardAvatarImg.src = "assets/icon-" + c.industry + ".jpg";
+    } else {
+      cardTag.textContent = "MILESTONE";
+      cardTag.style.background = "var(--ink-soft)";
+      cardAvatarGlyph.textContent = MILESTONE_ICON;
+      cardAvatarGlyph.style.display = "";
+      cardAvatarImg.hidden = true;
+      cardAvatarImg.removeAttribute("src");
+    }
+    cardTitle.textContent = c.title;
+    cardText.innerHTML = c.html;
+
+    card.hidden = false;
+    cardTitle.focus();
+  }
+  function closeCard(){
+    card.hidden = true;
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  function activateCard(id, opener){
+    var c = cardsById[id];
+    setYear(c.year);
+    openCard(id, opener);
+  }
+  cardClose.addEventListener("click", closeCard);
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Escape"){
+      if (!card.hidden) closeCard();
+      else if (!intro.hidden) closeIntro();
+    }
+  });
+
+  /* ---- intro / about ---- */
+  function closeIntro(){
+    intro.hidden = true;
+    aboutBtn.focus();
+  }
+  introStart.addEventListener("click", closeIntro);
+  aboutBtn.addEventListener("click", function(){
+    document.querySelector(".intro .inner").innerHTML = ABOUT_HTML;
+    document.querySelector(".intro .start").textContent = "Close";
+    intro.hidden = false;
+    introStart.focus();
+  });
+  introStart.addEventListener("click", function(){
+    // restore full intro content once closed, so a later "About" open is short and a page reload always shows the full intro
+    document.querySelector(".intro .inner").innerHTML = INTRO_HTML;
+    document.querySelector(".intro .start").textContent = "Start exploring";
+  });
+
+  setYear(MIN_YEAR, false);
+  render();
+  intro.hidden = false;
+  setTimeout(function(){ introStart.focus(); }, 50);
+})();
+</script>
+</body>
+</html>
